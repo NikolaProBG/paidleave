@@ -138,7 +138,7 @@ namespace paidleave
             string username = txtUsername.Text.Trim();
             string password = txtPassword.Text.Trim();
             var user = Database.Users.FirstOrDefault(u =>
-                u.Username.Equals(username, StringComparison.OrdinalIgnoreCase) && u.Password == password);
+                u.Username.Equals(username, StringComparison.OrdinalIgnoreCase) && u.CheckPassword(password));
             if (user == null)
             {
                 lblError.Text = "Those details don't match. Please try again.";

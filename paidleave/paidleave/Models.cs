@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace paidleave
 {
@@ -21,9 +22,32 @@ namespace paidleave
     public class User
     {
         public string Username { get; set; } = string.Empty;
-        public string Password { get; set; } = string.Empty;
+
+        // Паролата не се пази в открит вид. Записват се само солта и хешът (PBKDF2).
+        public string PasswordSalt { get; set; } = string.Empty;
+        public string PasswordHash { get; set; } = string.Empty;
+
+        // Старо поле от предишната версия, в която паролата се пазеше като текст.
+        // Чете се само за да се мигрират стари файлове с данни и никога не се записва обратно.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Password { get; set; }
+
         public Role UserRole { get; set; }
         public int VacationDaysRemaining { get; set; } = 20;
+
+        // Задава нова парола: генерира случайна сол и пази само хеша.
+        public void SetPassword(string password)
+        {
+            PasswordSalt = PasswordHasher.NewSalt();
+            PasswordHash = PasswordHasher.Hash(password, PasswordSalt);
+            Password = null;
+        }
+
+        // Проверява въведена парола срещу записания хеш.
+        public bool CheckPassword(string password)
+        {
+            return PasswordHasher.Verify(password, PasswordSalt, PasswordHash);
+        }
     }
 
     public class LeaveRequest
@@ -88,6 +112,7 @@ namespace paidleave
                     {
                         Users = data.Users;
                         LeaveRequests = data.LeaveRequests;
+                        MigratePlainTextPasswords();
                     }
                 }
                 catch
@@ -102,13 +127,37 @@ namespace paidleave
             }
         }
 
+        // Файлове от предишната версия съдържат паролите като текст.
+        // При първото зареждане ги заменяме с хеш и презаписваме файла.
+        private static void MigratePlainTextPasswords()
+        {
+            bool changed = false;
+
+            foreach (var user in Users)
+            {
+                if (!string.IsNullOrEmpty(user.Password))
+                {
+                    user.SetPassword(user.Password);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                SaveData();
+            }
+        }
+
         private static void InitializeDefaults()
         {
-            Users = new List<User>
-            {
-                new User { Username = "employee", Password = "123", UserRole = Role.Employee, VacationDaysRemaining = 18 },
-                new User { Username = "ceo", Password = "123", UserRole = Role.CEO, VacationDaysRemaining = 25 }
-            };
+            // Демо акаунти. Паролата "123" е само за демонстрация и се записва като хеш.
+            var employee = new User { Username = "employee", UserRole = Role.Employee, VacationDaysRemaining = 18 };
+            employee.SetPassword("123");
+
+            var ceo = new User { Username = "ceo", UserRole = Role.CEO, VacationDaysRemaining = 25 };
+            ceo.SetPassword("123");
+
+            Users = new List<User> { employee, ceo };
 
             LeaveRequests = new List<LeaveRequest>
             {
